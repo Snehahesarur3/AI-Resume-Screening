@@ -25,6 +25,21 @@ class ExtractionResult:
     message: str | None = None
 
 
+MAX_OCR_PAGES = 10  # OCR is slow (~1–3 s/page); resumes rarely exceed this
+
+
+def _ocr_pdf(doc) -> str:
+    """OCR every page with Tesseract via PyMuPDF. Raises if Tesseract is unavailable."""
+    import pymupdf
+
+    tessdata = pymupdf.get_tessdata(settings.OCR_TESSDATA or None)
+    parts = []
+    for page in list(doc)[:MAX_OCR_PAGES]:
+        tp = page.get_textpage_ocr(full=True, dpi=300, language=settings.OCR_LANGUAGE, tessdata=tessdata)
+        parts.append(page.get_text("text", textpage=tp, sort=True))
+    return "\n".join(parts).strip()
+
+
 def _extract_pdf(data: bytes) -> ExtractionResult:
     import pymupdf
 
@@ -47,11 +62,10 @@ def _extract_pdf(data: bytes) -> ExtractionResult:
         if has_images:
             if settings.ENABLE_OCR:
                 try:
-                    ocr_text = "\n".join(
-                        page.get_textpage_ocr(full=True, dpi=300).extractText() for page in doc
-                    ).strip()
+                    ocr_text = _ocr_pdf(doc)
                     if len(ocr_text) >= MIN_TEXT_CHARS:
-                        return ExtractionResult(text=ocr_text, status="parsed", pages=pages, used_ocr=True)
+                        return ExtractionResult(text=ocr_text, status="parsed", pages=pages, used_ocr=True,
+                                                message="Text was read with OCR from a scanned PDF; please review it.")
                 except Exception as exc:  # Tesseract missing or failed
                     logger.warning("OCR failed: %s", exc)
                     return ExtractionResult(text=text, status="scanned", pages=pages,

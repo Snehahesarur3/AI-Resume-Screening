@@ -31,6 +31,9 @@ class Settings(BaseSettings):
     USE_EMBEDDINGS: bool = True
     EMBEDDING_MODEL: str = "sentence-transformers/all-MiniLM-L6-v2"
     ENABLE_OCR: bool = False  # requires Tesseract installed on the host
+    # Tesseract "tessdata" folder. Leave empty to let PyMuPDF find it via TESSDATA_PREFIX or PATH.
+    OCR_TESSDATA: str = ""
+    OCR_LANGUAGE: str = "eng"
 
     # Default scoring weights (normalised at runtime)
     WEIGHT_REQUIRED_SKILLS: float = 0.40

@@ -50,13 +50,16 @@ uvicorn app.main:app --reload --port 8000
 
 **Demo logins** (after `seed_demo`): `recruiter@demo.com` / `Demo@1234` · `candidate@demo.com` / `Demo@1234`
 
+**OCR for scanned PDFs (optional).** Install Tesseract (on Windows: `winget install UB-Mannheim.TesseractOCR`), then set `ENABLE_OCR=true` in `backend/.env`. If Tesseract isn't on your PATH, also set `OCR_TESSDATA` to its `tessdata` folder; a per-user winget install puts it in `%LOCALAPPDATA%\Programs\Tesseract-OCR\tessdata`. OCR'd resumes are parsed normally and flagged for the user to review. Without OCR, scanned PDFs are stored with status `scanned` and a message asking for a text-based file.
+
 ## 4. Frontend
 
 ```powershell
 cd frontend
 npm install
 npm run dev          # http://localhost:5173 — proxies /api to http://localhost:8000
-npm run build        # production build in dist/
+npm run build        # production build in dist/ (pages are code-split and load on demand)
+npm test             # Vitest + React Testing Library
 ```
 
 > The npm scripts call `node node_modules/vite/bin/vite.js` directly instead of the `vite` shim. The project folder name contains `&`, and Windows `cmd.exe` treats that character as a command separator, which breaks npm's `.cmd` shims.
@@ -75,11 +78,16 @@ The backend container runs `alembic upgrade head` on start. The SQLite file is s
 
 ```powershell
 cd backend
-.\.venv\Scripts\python -m pytest                              # 39 tests, offline (TF-IDF semantic fallback)
+.\.venv\Scripts\python -m pytest                              # 44 tests, offline (TF-IDF semantic fallback)
 $env:TEST_USE_EMBEDDINGS="true"; python -m pytest tests/test_ranking_applications.py tests/test_jobs_resumes.py   # with real embeddings
+
+cd ..\frontend
+npm test                                                      # 41 tests
 ```
 
-Each test gets a fresh in-memory SQLite database with the same foreign-key settings the app uses. The tests cover registration and login, JWT validation (missing, invalid, expired and forged tokens), RBAC, PDF/DOCX parsing, empty, corrupt and scanned files, duplicate uploads, file type, size and magic-byte validation, skill extraction, the matching engine (weights, experience and education rules, uncertain data), ranking and filters, application status updates, interviews, feedback, the dashboard and error responses.
+**Backend (pytest).** Each test gets a fresh in-memory SQLite database with the same foreign-key settings the app uses. The tests cover registration and login, JWT validation (missing, invalid, expired and forged tokens), RBAC, PDF/DOCX parsing, empty, corrupt and scanned files, OCR of image-only PDFs, duplicate uploads, file type, size and magic-byte validation, skill extraction, the matching engine (weights, experience and education rules, uncertain data), ranking and filters, application status updates, interviews, feedback, the dashboard and error responses. The two OCR tests that need Tesseract are skipped when it isn't installed. Set `TEST_TESSDATA` if it's installed but not on PATH.
+
+**Frontend (Vitest).** The tests cover the API client (token header, query strings, logout on 401 but not on a failed login, error messages), formatting helpers, the skill tag input, score bars and rings, dialogs, pagination, the login flow (redirect back to the requested page, error display) and the role-based route guard.
 
 ---
 
@@ -112,12 +120,12 @@ defaults: required skills 40% · semantic 30% · experience 20% · education 10%
 | 1 Architecture & structure | ✅ |
 | 2 Models (11 tables), Alembic migration, `schema.sql` | ✅ migration upgrade, downgrade and re-upgrade tested on the SQLite file database |
 | 3 FastAPI + JWT + RBAC | ✅ |
-| 4 Resume upload & parsing (bulk, duplicates, empty/corrupt/scanned detection, optional OCR) | ✅ OCR code path present but untested (needs Tesseract) |
+| 4 Resume upload & parsing (bulk, duplicates, empty/corrupt/scanned detection, optional OCR) | ✅ including OCR, tested with Tesseract 5.4 on image-only PDFs, through the parser and the upload API |
 | 5 Job management | ✅ |
 | 6 Matching engine (skills, semantic, TF-IDF, experience, education, explanation, configurable weights) | ✅ |
 | 7 Ranking, filtering, comparison, shortlisting, interviews, feedback | ✅ |
 | 8–9 React UI (15+ pages) wired to every endpoint | ✅ builds; API flows verified end to end through the Vite proxy; all pages, modals and the mobile layout reviewed in Microsoft Edge with no console errors, failed API calls or horizontal overflow |
-| 10 Tests, Docker, docs | ✅ pytest suite; Docker files written but **not built** (Docker isn't installed on the dev machine) |
+| 10 Tests, Docker, docs | ✅ 44 pytest + 41 Vitest tests; Docker files written but **not built** (Docker isn't installed on the dev machine) |
 
 ### Known limitations
 
